@@ -1,0 +1,8 @@
+*.exe
+*.pdb
+*.user
+.env
+*.local.json
+*.log
+bin/
+obj/
