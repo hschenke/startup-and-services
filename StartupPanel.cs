@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace StartupAndServices
@@ -22,6 +23,7 @@ namespace StartupAndServices
         private static readonly Font StatusFont = new Font("Segoe UI Semibold", 8.6f);
 
         private readonly Action<StartupItem> _onToggle;
+        private readonly Action<string> _onStatus;
         private readonly List<StartupItem> _allItems = new List<StartupItem>();
         private readonly ComboBox _filterBox;
         private readonly ComboBox _ownerFilterBox;
@@ -29,9 +31,10 @@ namespace StartupAndServices
         private readonly Label _summaryLabel;
         private readonly DataGridView _grid;
 
-        public StartupPanel(Action<StartupItem> onToggle)
+        public StartupPanel(Action<StartupItem> onToggle, Action<string> onStatus)
         {
             _onToggle = onToggle;
+            _onStatus = onStatus;
             BackColor = BgDark;
             Dock = DockStyle.Fill;
 
@@ -55,7 +58,7 @@ namespace StartupAndServices
             out TextBox searchBox,
             out Label summaryLabel)
         {
-            var bar = new Panel { Dock = DockStyle.Top, Height = 38, Width = 828, BackColor = BgDark };
+            var bar = new Panel { Dock = DockStyle.Top, Height = 38, Width = 888, BackColor = BgDark };
 
             filterBox = CreateFilterCombo(0, 128, new object[] { "All", "Registry", "Startup Folder", "Scheduled Task" });
             ownerFilterBox = CreateFilterCombo(136, 106, new object[] { "All Owners", "Mine", "Other" });
@@ -131,7 +134,8 @@ namespace StartupAndServices
                 ColumnHeadersHeight = 30,
                 RowTemplate = { Height = 28 },
                 EnableHeadersVisualStyles = false,
-                ShowCellToolTips = true
+                ShowCellToolTips = true,
+                ContextMenuStrip = BuildContextMenu()
             };
             EnableDoubleBuffering(grid);
             ApplyGridColors(grid);
@@ -139,7 +143,21 @@ namespace StartupAndServices
             grid.CellFormatting += HandleCellFormatting;
             grid.CellContentClick += HandleCellContentClick;
             grid.CellDoubleClick += HandleCellDoubleClick;
+            grid.CellMouseDown += HandleCellMouseDown;
+            grid.KeyDown += HandleGridKeyDown;
             return grid;
+        }
+
+        private ContextMenuStrip BuildContextMenu()
+        {
+            var menu = new ContextMenuStrip { BackColor = CardBg, ForeColor = TextMain };
+            var copyCmd = new ToolStripMenuItem("Copy Command") { ForeColor = TextMain };
+            copyCmd.Click += delegate { CopySelectedCommand(); };
+            var copyName = new ToolStripMenuItem("Copy Name") { ForeColor = TextMain };
+            copyName.Click += delegate { CopySelectedName(); };
+            menu.Items.Add(copyCmd);
+            menu.Items.Add(copyName);
+            return menu;
         }
 
         private static void ApplyGridColors(DataGridView grid)
@@ -158,8 +176,9 @@ namespace StartupAndServices
         private static void AddColumns(DataGridView grid)
         {
             grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Status", HeaderText = "Status", Width = 74, ReadOnly = true });
-            grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "ItemName", HeaderText = "Name", Width = 175, ReadOnly = true });
-            grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Owner", HeaderText = "Owner", Width = 92, ReadOnly = true });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "ItemName", HeaderText = "Name", Width = 170, ReadOnly = true });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Owner", HeaderText = "Owner", Width = 90, ReadOnly = true });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Risk", HeaderText = "Risk", Width = 68, ReadOnly = true });
             grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Source", HeaderText = "Source", Width = 104, ReadOnly = true });
             grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Command", HeaderText = "Command", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, MinimumWidth = 140, ReadOnly = true });
             grid.Columns.Add(new DataGridViewButtonColumn { Name = "Action", HeaderText = "Action", Width = 76, FlatStyle = FlatStyle.Flat });
@@ -185,6 +204,7 @@ namespace StartupAndServices
                     item.IsEnabled ? "Enabled" : "Disabled",
                     item.Name,
                     item.OwnerLabel,
+                    item.RiskLevel,
                     item.SourceLabel,
                     item.Command,
                     item.IsEnabled ? "Disable" : "Enable");
@@ -205,6 +225,7 @@ namespace StartupAndServices
             if (query.Length == 0) { return true; }
             return item.Name.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0
                 || item.OwnerLabel.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0
+                || item.RiskLevel.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0
                 || item.Command.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0
                 || item.SourceLabel.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
         }
@@ -232,6 +253,13 @@ namespace StartupAndServices
                     e.CellStyle.ForeColor = TextMuted;
                 }
             }
+            else if (colName == "Risk")
+            {
+                e.CellStyle.Font = StatusFont;
+                if (string.Equals(item.RiskLevel, "High", StringComparison.OrdinalIgnoreCase)) { e.CellStyle.ForeColor = RedText; }
+                else if (string.Equals(item.RiskLevel, "Medium", StringComparison.OrdinalIgnoreCase)) { e.CellStyle.ForeColor = MineText; }
+                else { e.CellStyle.ForeColor = GreenText; }
+            }
             else if (colName == "Action")
             {
                 e.CellStyle.BackColor = item.IsEnabled ? RedBtnBg : BlueBg;
@@ -247,8 +275,70 @@ namespace StartupAndServices
 
         private void HandleCellDoubleClick(object sender, DataGridViewCellEventArgs e)
         {
-            if (e.RowIndex < 0 || _grid.Columns[e.ColumnIndex].Name == "Action") { return; }
+            if (e.RowIndex < 0) { return; }
+            string colName = _grid.Columns[e.ColumnIndex].Name;
+            if (colName == "Action") { return; }
+            if (colName == "Command")
+            {
+                CopyCommand(_grid.Rows[e.RowIndex].Tag as StartupItem);
+                return;
+            }
             TriggerRowToggle(e.RowIndex);
+        }
+
+        private void HandleCellMouseDown(object sender, DataGridViewCellMouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Right || e.RowIndex < 0) { return; }
+            _grid.ClearSelection();
+            _grid.Rows[e.RowIndex].Selected = true;
+        }
+
+        private void HandleGridKeyDown(object sender, KeyEventArgs e)
+        {
+            if (!e.Control || e.KeyCode != Keys.C) { return; }
+            CopySelectedCommand();
+            e.Handled = true;
+            e.SuppressKeyPress = true;
+        }
+
+        private StartupItem GetSelectedItem()
+        {
+            if (_grid.SelectedRows.Count == 0) { return null; }
+            return _grid.SelectedRows[0].Tag as StartupItem;
+        }
+
+        private void CopySelectedCommand()
+        {
+            CopyCommand(GetSelectedItem());
+        }
+
+        private void CopyCommand(StartupItem item)
+        {
+            if (item == null || string.IsNullOrEmpty(item.Command)) { return; }
+            try
+            {
+                Clipboard.SetText(item.Command);
+                if (_onStatus != null) { _onStatus("Copied command for '" + item.Name + "'."); }
+            }
+            catch (ExternalException ex)
+            {
+                if (_onStatus != null) { _onStatus("Clipboard error: " + ex.Message); }
+            }
+        }
+
+        private void CopySelectedName()
+        {
+            StartupItem item = GetSelectedItem();
+            if (item == null || string.IsNullOrEmpty(item.Name)) { return; }
+            try
+            {
+                Clipboard.SetText(item.Name);
+                if (_onStatus != null) { _onStatus("Copied name for '" + item.Name + "'."); }
+            }
+            catch (ExternalException ex)
+            {
+                if (_onStatus != null) { _onStatus("Clipboard error: " + ex.Message); }
+            }
         }
 
         private void TriggerRowToggle(int rowIndex)

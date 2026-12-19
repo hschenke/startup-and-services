@@ -14,7 +14,7 @@ namespace StartupAndServices
 
     internal sealed class MainForm : Form
     {
-        private const string AppVersion = "0.3.0";
+        private const string AppVersion = "0.3.1";
         private static readonly Color BgDark = Color.FromArgb(24, 26, 32);
         private static readonly Color CardBg = Color.FromArgb(34, 38, 46);
         private static readonly Color BorderCol = Color.FromArgb(55, 62, 74);
@@ -53,8 +53,8 @@ namespace StartupAndServices
         private void InitializeWindow()
         {
             Text = "Startup & Services (v" + AppVersion + ")";
-            ClientSize = new Size(860, 540);
-            MinimumSize = new Size(720, 460);
+            ClientSize = new Size(920, 540);
+            MinimumSize = new Size(760, 460);
             MaximizeBox = true;
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = BgDark;
@@ -87,7 +87,7 @@ namespace StartupAndServices
                 BackColor = BgDark
             };
             _servicesPanel = BuildServicesPanel(content.ClientSize.Width - 32);
-            _startupPanel = new StartupPanel(ToggleStartupItem);
+            _startupPanel = new StartupPanel(ToggleStartupItem, delegate(string msg) { SetStatus(msg, false); });
             content.Controls.Add(_startupPanel);
             content.Controls.Add(_servicesPanel);
 
