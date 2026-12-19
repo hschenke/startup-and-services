@@ -85,6 +85,23 @@ namespace ServiceToggle
             }
         }
 
+        public static byte[] GetRegBinary(RegistryKey root, string subKey, string name)
+        {
+            using (RegistryKey key = root.OpenSubKey(subKey, false))
+            {
+                object val = key == null ? null : key.GetValue(name);
+                return val as byte[];
+            }
+        }
+
+        public static void SetRegBinary(RegistryKey root, string subKey, string name, byte[] data)
+        {
+            using (RegistryKey key = root.CreateSubKey(subKey))
+            {
+                if (key != null) { key.SetValue(name, data, RegistryValueKind.Binary); }
+            }
+        }
+
         public static bool HasAnyProcess(params string[] names)
         {
             foreach (string name in names)

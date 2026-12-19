@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -13,6 +14,7 @@ namespace ServiceToggle
 
     internal sealed class MainForm : Form
     {
+        private const string AppVersion = "0.2.0";
         private static readonly Color BgDark = Color.FromArgb(24, 26, 32);
         private static readonly Color CardBg = Color.FromArgb(34, 38, 46);
         private static readonly Color BorderCol = Color.FromArgb(55, 62, 74);
@@ -22,6 +24,10 @@ namespace ServiceToggle
         private static readonly Color RedCol = Color.FromArgb(196, 67, 67);
         private static readonly Color BlueCol = Color.FromArgb(47, 129, 247);
 
+        private Button _servicesTabBtn;
+        private Button _startupTabBtn;
+        private Panel _servicesPanel;
+        private StartupPanel _startupPanel;
         private CardRow _pcMgrCard;
         private CardRow _crossDeviceCard;
         private CardRow _powerCard;
@@ -33,75 +39,129 @@ namespace ServiceToggle
         public MainForm()
         {
             InitializeWindow();
-            BuildContent();
+            BuildLayout();
+            SelectTab(true);
             RefreshAll("Ready.");
         }
 
         private void InitializeWindow()
         {
-            Text = "Service Toggle";
-            ClientSize = new Size(560, 360);
-            FormBorderStyle = FormBorderStyle.FixedSingle;
-            MaximizeBox = false;
+            Text = "Startup & Services (v" + AppVersion + ")";
+            ClientSize = new Size(780, 520);
+            MinimumSize = new Size(680, 440);
+            MaximizeBox = true;
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = BgDark;
             ForeColor = TextMain;
             Font = new Font("Segoe UI", 9.5f);
         }
 
-        private void BuildContent()
+        private void BuildLayout()
         {
-            AddHeader();
-            _pcMgrCard = AddCard(62, "Microsoft PC Manager", "PCManager Service Store", delegate { TogglePcManager(); });
-            _crossDeviceCard = AddCard(148, "Phone Link / CrossDevice", "CrossDeviceService & PhoneExperienceHost", delegate { ToggleCrossDevice(); });
-            _powerCard = AddCard(234, "Power Plan", "Balanced vs. High Performance", delegate { TogglePowerPlan(); });
+            Panel header = BuildHeader();
+            var content = new Panel
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(16, 4, 16, 8),
+                Size = new Size(ClientSize.Width, ClientSize.Height - header.Height - 28),
+                BackColor = BgDark
+            };
+            _servicesPanel = BuildServicesPanel(content.ClientSize.Width - 32);
+            _startupPanel = new StartupPanel(ToggleStartupItem);
+            content.Controls.Add(_startupPanel);
+            content.Controls.Add(_servicesPanel);
 
-            _statusLabel = new Label();
-            _statusLabel.Location = new Point(16, 322);
-            _statusLabel.Size = new Size(528, 26);
-            _statusLabel.ForeColor = TextMuted;
-            _statusLabel.Font = new Font("Segoe UI", 8.8f);
+            _statusLabel = new Label
+            {
+                Dock = DockStyle.Bottom,
+                Height = 28,
+                Padding = new Padding(16, 0, 16, 4),
+                TextAlign = ContentAlignment.MiddleLeft,
+                ForeColor = TextMuted,
+                Font = new Font("Segoe UI", 8.8f)
+            };
+
+            Controls.Add(content);
             Controls.Add(_statusLabel);
+            Controls.Add(header);
         }
 
-        private void AddHeader()
+        private Panel BuildHeader()
         {
-            var title = new Label();
-            title.Text = "Service Toggle";
-            title.Location = new Point(16, 16);
-            title.Size = new Size(390, 28);
-            title.Font = new Font("Segoe UI Semibold", 12.5f);
-            Controls.Add(title);
+            var header = new Panel { Dock = DockStyle.Top, Height = 56, Width = ClientSize.Width, BackColor = BgDark };
+            var title = new Label
+            {
+                Text = "Startup & Services (v" + AppVersion + ")",
+                Location = new Point(16, 14),
+                Size = new Size(255, 28),
+                Font = new Font("Segoe UI Semibold", 12.2f)
+            };
 
-            var refreshBtn = new Button();
-            refreshBtn.Text = "Refresh";
-            refreshBtn.Location = new Point(436, 15);
-            refreshBtn.Size = new Size(108, 30);
-            StyleButton(refreshBtn, CardBg);
+            _servicesTabBtn = CreateTabButton("Services & Power", 280, delegate { SelectTab(true); });
+            _startupTabBtn = CreateTabButton("Startup Apps", 420, delegate { SelectTab(false); });
+
+            var refreshBtn = new Button
+            {
+                Text = "Refresh",
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                Location = new Point(header.Width - 118, 13),
+                Size = new Size(102, 30)
+            };
+            StyleButton(refreshBtn, CardBg, BorderCol);
             refreshBtn.Click += delegate { RefreshAll("Status refreshed."); };
-            Controls.Add(refreshBtn);
+
+            header.Controls.AddRange(new Control[] { title, _servicesTabBtn, _startupTabBtn, refreshBtn });
+            return header;
         }
 
-        private CardRow AddCard(int top, string titleText, string subText, EventHandler onClick)
+        private Button CreateTabButton(string text, int left, EventHandler onClick)
         {
-            var panel = new Panel();
-            panel.Location = new Point(16, top);
-            panel.Size = new Size(528, 74);
-            panel.BackColor = CardBg;
+            var btn = new Button { Text = text, Location = new Point(left, 13), Size = new Size(132, 30) };
+            StyleButton(btn, CardBg, BorderCol);
+            btn.Click += onClick;
+            return btn;
+        }
+
+        private Panel BuildServicesPanel(int initialWidth)
+        {
+            var panel = new Panel { Dock = DockStyle.Fill, Width = initialWidth, BackColor = BgDark };
+            _pcMgrCard = AddCard(panel, 8, "Microsoft PC Manager", "PCManager Service Store", delegate { TogglePcManager(); });
+            _crossDeviceCard = AddCard(panel, 94, "Phone Link / CrossDevice", "CrossDeviceService & PhoneExperienceHost", delegate { ToggleCrossDevice(); });
+            _powerCard = AddCard(panel, 180, "Power Plan", "Balanced vs. High Performance", delegate { TogglePowerPlan(); });
+            return panel;
+        }
+
+        private CardRow AddCard(Panel host, int top, string titleText, string subText, EventHandler onClick)
+        {
+            var panel = new Panel
+            {
+                Location = new Point(0, top),
+                Size = new Size(host.Width, 74),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                BackColor = CardBg
+            };
             panel.Paint += delegate(object s, PaintEventArgs e)
             {
                 using (var pen = new Pen(BorderCol)) { e.Graphics.DrawRectangle(pen, 0, 0, panel.Width - 1, panel.Height - 1); }
             };
 
-            var title = new Label { Text = titleText, Location = new Point(14, 10), Size = new Size(265, 22), Font = new Font("Segoe UI Semibold", 10.2f), ForeColor = TextMain };
-            var detail = new Label { Text = subText, Location = new Point(14, 36), Size = new Size(280, 24), Font = new Font("Segoe UI", 8.5f), ForeColor = TextMuted };
-            var badge = new Label { Location = new Point(304, 23), Size = new Size(90, 26), TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI Semibold", 8.5f), ForeColor = Color.White };
-            var btn = new Button { Location = new Point(406, 20), Size = new Size(108, 32) };
+            var title = new Label { Text = titleText, Location = new Point(14, 10), Size = new Size(320, 22), Font = new Font("Segoe UI Semibold", 10.2f), ForeColor = TextMain };
+            var detail = new Label { Text = subText, Location = new Point(14, 36), Size = new Size(380, 24), Font = new Font("Segoe UI", 8.5f), ForeColor = TextMuted };
+            var badge = new Label { Anchor = AnchorStyles.Top | AnchorStyles.Right, Location = new Point(panel.Width - 224, 23), Size = new Size(92, 26), TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI Semibold", 8.5f), ForeColor = Color.White };
+            var btn = new Button { Anchor = AnchorStyles.Top | AnchorStyles.Right, Location = new Point(panel.Width - 122, 20), Size = new Size(108, 32) };
             btn.Click += onClick;
 
             panel.Controls.AddRange(new Control[] { title, detail, badge, btn });
-            Controls.Add(panel);
+            host.Controls.Add(panel);
             return new CardRow { Badge = badge, Detail = detail, ActionButton = btn };
+        }
+
+        private void SelectTab(bool showServices)
+        {
+            _servicesPanel.Visible = showServices;
+            _startupPanel.Visible = !showServices;
+            StyleButton(_servicesTabBtn, showServices ? BlueCol : CardBg, showServices ? BlueCol : BorderCol);
+            StyleButton(_startupTabBtn, showServices ? CardBg : BlueCol, showServices ? BorderCol : BlueCol);
         }
 
         private void RefreshAll(string statusMessage)
@@ -111,9 +171,13 @@ namespace ServiceToggle
                 _pcMgrState = ServiceHelper.GetPcManagerStatus();
                 _crossState = ServiceHelper.GetCrossDeviceStatus();
                 _powerState = ServiceHelper.GetPowerPlanStatus();
-                ApplyCardState(_pcMgrCard, _pcMgrState, "Turn Off", "Turn On");
-                ApplyCardState(_crossDeviceCard, _crossState, "Turn Off", "Turn On");
-                ApplyCardState(_powerCard, _powerState, "Set High Perf", "Set Balanced");
+                ApplyCardState(_pcMgrCard, _pcMgrState, _pcMgrState.IsActive, "Turn Off", "Turn On");
+                ApplyCardState(_crossDeviceCard, _crossState, _crossState.IsActive, "Turn Off", "Turn On");
+                ApplyCardState(_powerCard, _powerState, _powerState.IsEnabled, "Set High Perf", "Set Balanced");
+
+                List<StartupItem> items = StartupManager.LoadAll();
+                _startupPanel.SetItems(items);
+                _startupTabBtn.Text = "Startup Apps (" + items.Count + ")";
                 SetStatus(statusMessage, false);
             }
             catch (Exception ex)
@@ -122,28 +186,33 @@ namespace ServiceToggle
             }
         }
 
-        private void ApplyCardState(CardRow card, ToggleStatus st, string disableText, string enableText)
+        private void ApplyCardState(CardRow card, ToggleStatus st, bool isActive, string disableText, string enableText)
         {
             card.Badge.Text = st.Badge;
             card.Badge.BackColor = st.IsRunning ? GreenCol : (st.IsEnabled ? BlueCol : RedCol);
             card.Detail.Text = st.Detail;
-            card.ActionButton.Text = st.IsEnabled ? disableText : enableText;
-            StyleButton(card.ActionButton, st.IsEnabled ? Color.FromArgb(62, 68, 82) : BlueCol);
+            card.ActionButton.Text = isActive ? disableText : enableText;
+            StyleButton(card.ActionButton, isActive ? Color.FromArgb(62, 68, 82) : BlueCol, BorderCol);
         }
 
         private void TogglePcManager()
         {
-            RunToggle(delegate { return ServiceHelper.SetPcManagerEnabled(!_pcMgrState.IsEnabled); });
+            RunToggle(delegate { return ServiceHelper.SetPcManagerEnabled(!_pcMgrState.IsActive); });
         }
 
         private void ToggleCrossDevice()
         {
-            RunToggle(delegate { return ServiceHelper.SetCrossDeviceEnabled(!_crossState.IsEnabled); });
+            RunToggle(delegate { return ServiceHelper.SetCrossDeviceEnabled(!_crossState.IsActive); });
         }
 
         private void TogglePowerPlan()
         {
             RunToggle(delegate { return ServiceHelper.SetBalancedPowerPlan(!_powerState.IsEnabled); });
+        }
+
+        private void ToggleStartupItem(StartupItem item)
+        {
+            RunToggle(delegate { return StartupManager.SetEnabled(item, !item.IsEnabled); });
         }
 
         private void RunToggle(Func<string> action)
@@ -164,10 +233,10 @@ namespace ServiceToggle
             }
         }
 
-        private void StyleButton(Button btn, Color bg)
+        private static void StyleButton(Button btn, Color bg, Color border)
         {
             btn.FlatStyle = FlatStyle.Flat;
-            btn.FlatAppearance.BorderColor = BorderCol;
+            btn.FlatAppearance.BorderColor = border;
             btn.BackColor = bg;
             btn.ForeColor = TextMain;
             btn.Cursor = Cursors.Hand;

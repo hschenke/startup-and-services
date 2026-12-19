@@ -6,6 +6,7 @@ namespace ServiceToggle
     {
         public bool IsEnabled { get; private set; }
         public bool IsRunning { get; private set; }
+        public bool IsActive { get { return IsEnabled || IsRunning; } }
         public string Badge { get; private set; }
         public string Detail { get; private set; }
 
@@ -59,7 +60,9 @@ namespace ServiceToggle
             bool running = SystemInterop.HasAnyProcess("CrossDeviceService", "CrossDeviceResume", "PhoneExperienceHost");
             bool enabled = cd == 1 || pl == 1;
             string badge = running ? "Running" : (enabled ? "Enabled" : "Disabled");
-            string detail = running ? "Background processes active" : (enabled ? "Ready (startup/sync enabled)" : "Disabled and stopped");
+            string detail = running
+                ? (enabled ? "Background processes active" : "Running (startup disabled)")
+                : (enabled ? "Ready (startup/sync enabled)" : "Disabled and stopped");
             return new ToggleStatus(enabled, running, badge, detail);
         }
 
