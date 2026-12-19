@@ -16,12 +16,15 @@ namespace StartupAndServices
         private static readonly Color TextMuted = Color.FromArgb(156, 165, 180);
         private static readonly Color GreenText = Color.FromArgb(86, 211, 100);
         private static readonly Color RedText = Color.FromArgb(248, 113, 113);
+        private static readonly Color MineText = Color.FromArgb(242, 198, 96);
         private static readonly Color BlueBg = Color.FromArgb(47, 129, 247);
+        private static readonly Color RedBtnBg = Color.FromArgb(172, 56, 56);
         private static readonly Font StatusFont = new Font("Segoe UI Semibold", 8.6f);
 
         private readonly Action<StartupItem> _onToggle;
         private readonly List<StartupItem> _allItems = new List<StartupItem>();
         private readonly ComboBox _filterBox;
+        private readonly ComboBox _ownerFilterBox;
         private readonly TextBox _searchBox;
         private readonly Label _summaryLabel;
         private readonly DataGridView _grid;
@@ -32,7 +35,7 @@ namespace StartupAndServices
             BackColor = BgDark;
             Dock = DockStyle.Fill;
 
-            var toolbar = BuildToolbar(out _filterBox, out _searchBox, out _summaryLabel);
+            var toolbar = BuildToolbar(out _filterBox, out _ownerFilterBox, out _searchBox, out _summaryLabel);
             _grid = BuildGrid();
 
             Controls.Add(_grid);
@@ -46,27 +49,21 @@ namespace StartupAndServices
             ApplyFilter();
         }
 
-        private Panel BuildToolbar(out ComboBox filterBox, out TextBox searchBox, out Label summaryLabel)
+        private Panel BuildToolbar(
+            out ComboBox filterBox,
+            out ComboBox ownerFilterBox,
+            out TextBox searchBox,
+            out Label summaryLabel)
         {
-            var bar = new Panel { Dock = DockStyle.Top, Height = 38, Width = 748, BackColor = BgDark };
+            var bar = new Panel { Dock = DockStyle.Top, Height = 38, Width = 828, BackColor = BgDark };
 
-            filterBox = new ComboBox
-            {
-                Location = new Point(0, 5),
-                Size = new Size(140, 26),
-                DropDownStyle = ComboBoxStyle.DropDownList,
-                BackColor = CardBg,
-                ForeColor = TextMain,
-                FlatStyle = FlatStyle.Flat
-            };
-            filterBox.Items.AddRange(new object[] { "All", "Registry", "Startup Folder", "Scheduled Task" });
-            filterBox.SelectedIndex = 0;
-            filterBox.SelectedIndexChanged += delegate { ApplyFilter(); };
+            filterBox = CreateFilterCombo(0, 128, new object[] { "All", "Registry", "Startup Folder", "Scheduled Task" });
+            ownerFilterBox = CreateFilterCombo(136, 106, new object[] { "All Owners", "Mine", "Other" });
 
             var searchLabel = new Label
             {
                 Text = "Search:",
-                Location = new Point(152, 8),
+                Location = new Point(250, 8),
                 AutoSize = true,
                 ForeColor = TextMuted,
                 Font = new Font("Segoe UI", 8.8f)
@@ -74,8 +71,8 @@ namespace StartupAndServices
 
             searchBox = new TextBox
             {
-                Location = new Point(206, 6),
-                Size = new Size(220, 24),
+                Location = new Point(302, 6),
+                Size = new Size(190, 24),
                 BackColor = CardBg,
                 ForeColor = TextMain,
                 BorderStyle = BorderStyle.FixedSingle
@@ -86,14 +83,31 @@ namespace StartupAndServices
             {
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
                 TextAlign = ContentAlignment.MiddleRight,
-                Size = new Size(260, 24),
-                Location = new Point(bar.Width - 260, 6),
+                Size = new Size(200, 24),
+                Location = new Point(bar.Width - 200, 6),
                 ForeColor = TextMuted,
                 Font = new Font("Segoe UI", 8.8f)
             };
 
-            bar.Controls.AddRange(new Control[] { filterBox, searchLabel, searchBox, summaryLabel });
+            bar.Controls.AddRange(new Control[] { filterBox, ownerFilterBox, searchLabel, searchBox, summaryLabel });
             return bar;
+        }
+
+        private ComboBox CreateFilterCombo(int left, int width, object[] items)
+        {
+            var combo = new ComboBox
+            {
+                Location = new Point(left, 5),
+                Size = new Size(width, 26),
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                BackColor = CardBg,
+                ForeColor = TextMain,
+                FlatStyle = FlatStyle.Flat
+            };
+            combo.Items.AddRange(items);
+            combo.SelectedIndex = 0;
+            combo.SelectedIndexChanged += delegate { ApplyFilter(); };
+            return combo;
         }
 
         private DataGridView BuildGrid()
@@ -143,9 +157,10 @@ namespace StartupAndServices
 
         private static void AddColumns(DataGridView grid)
         {
-            grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Status", HeaderText = "Status", Width = 78, ReadOnly = true });
-            grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "ItemName", HeaderText = "Name", Width = 180, ReadOnly = true });
-            grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Source", HeaderText = "Source", Width = 110, ReadOnly = true });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Status", HeaderText = "Status", Width = 74, ReadOnly = true });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "ItemName", HeaderText = "Name", Width = 175, ReadOnly = true });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Owner", HeaderText = "Owner", Width = 92, ReadOnly = true });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Source", HeaderText = "Source", Width = 104, ReadOnly = true });
             grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Command", HeaderText = "Command", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, MinimumWidth = 140, ReadOnly = true });
             grid.Columns.Add(new DataGridViewButtonColumn { Name = "Action", HeaderText = "Action", Width = 76, FlatStyle = FlatStyle.Flat });
         }
@@ -153,6 +168,7 @@ namespace StartupAndServices
         private void ApplyFilter()
         {
             string category = _filterBox.SelectedItem == null ? "All" : _filterBox.SelectedItem.ToString();
+            string ownerFilter = _ownerFilterBox.SelectedItem == null ? "All Owners" : _ownerFilterBox.SelectedItem.ToString();
             string query = (_searchBox.Text ?? string.Empty).Trim();
             int enabledCount = 0;
 
@@ -161,16 +177,23 @@ namespace StartupAndServices
             foreach (StartupItem item in _allItems)
             {
                 if (category != "All" && !string.Equals(item.Category, category, StringComparison.Ordinal)) { continue; }
+                if (ownerFilter == "Mine" && !item.IsMine) { continue; }
+                if (ownerFilter == "Other" && item.IsMine) { continue; }
                 if (!MatchesQuery(item, query)) { continue; }
+
                 int idx = _grid.Rows.Add(
                     item.IsEnabled ? "Enabled" : "Disabled",
                     item.Name,
+                    item.OwnerLabel,
                     item.SourceLabel,
                     item.Command,
                     item.IsEnabled ? "Disable" : "Enable");
                 DataGridViewRow row = _grid.Rows[idx];
                 row.Tag = item;
-                row.Cells["Command"].ToolTipText = item.Command;
+                foreach (DataGridViewCell cell in row.Cells)
+                {
+                    cell.ToolTipText = item.TooltipText;
+                }
                 if (item.IsEnabled) { enabledCount++; }
             }
             _grid.ResumeLayout();
@@ -181,6 +204,7 @@ namespace StartupAndServices
         {
             if (query.Length == 0) { return true; }
             return item.Name.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0
+                || item.OwnerLabel.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0
                 || item.Command.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0
                 || item.SourceLabel.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
         }
@@ -196,9 +220,21 @@ namespace StartupAndServices
                 e.CellStyle.ForeColor = item.IsEnabled ? GreenText : RedText;
                 e.CellStyle.Font = StatusFont;
             }
+            else if (colName == "Owner")
+            {
+                if (item.IsMine)
+                {
+                    e.CellStyle.ForeColor = MineText;
+                    e.CellStyle.Font = StatusFont;
+                }
+                else
+                {
+                    e.CellStyle.ForeColor = TextMuted;
+                }
+            }
             else if (colName == "Action")
             {
-                e.CellStyle.BackColor = item.IsEnabled ? Color.FromArgb(62, 68, 82) : BlueBg;
+                e.CellStyle.BackColor = item.IsEnabled ? RedBtnBg : BlueBg;
                 e.CellStyle.ForeColor = Color.White;
             }
         }

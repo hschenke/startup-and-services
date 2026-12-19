@@ -14,7 +14,7 @@ namespace StartupAndServices
 
     internal sealed class MainForm : Form
     {
-        private const string AppVersion = "0.2.1";
+        private const string AppVersion = "0.3.0";
         private static readonly Color BgDark = Color.FromArgb(24, 26, 32);
         private static readonly Color CardBg = Color.FromArgb(34, 38, 46);
         private static readonly Color BorderCol = Color.FromArgb(55, 62, 74);
@@ -23,6 +23,11 @@ namespace StartupAndServices
         private static readonly Color GreenCol = Color.FromArgb(46, 160, 67);
         private static readonly Color RedCol = Color.FromArgb(196, 67, 67);
         private static readonly Color BlueCol = Color.FromArgb(47, 129, 247);
+        private static readonly Color BlueBorderCol = Color.FromArgb(78, 152, 255);
+        private static readonly Color RedBtnCol = Color.FromArgb(182, 56, 56);
+        private static readonly Color RedBtnBorderCol = Color.FromArgb(212, 82, 82);
+        private static readonly Color AmberBtnCol = Color.FromArgb(202, 118, 22);
+        private static readonly Color AmberBtnBorderCol = Color.FromArgb(230, 146, 48);
 
         private Button _servicesTabBtn;
         private Button _startupTabBtn;
@@ -35,6 +40,7 @@ namespace StartupAndServices
         private ToggleStatus _pcMgrState;
         private ToggleStatus _crossState;
         private ToggleStatus _powerState;
+        private Rectangle _normalBounds;
 
         public MainForm()
         {
@@ -47,13 +53,27 @@ namespace StartupAndServices
         private void InitializeWindow()
         {
             Text = "Startup & Services (v" + AppVersion + ")";
-            ClientSize = new Size(780, 520);
-            MinimumSize = new Size(680, 440);
+            ClientSize = new Size(860, 540);
+            MinimumSize = new Size(720, 460);
             MaximizeBox = true;
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = BgDark;
             ForeColor = TextMain;
             Font = new Font("Segoe UI", 9.5f);
+
+            Icon appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+            if (appIcon != null) { Icon = appIcon; }
+
+            WindowStateStore.Restore(this);
+            _normalBounds = Bounds;
+            Move += delegate { CaptureNormalBounds(); };
+            ResizeEnd += delegate { CaptureNormalBounds(); };
+            FormClosing += delegate { WindowStateStore.Save(this, _normalBounds); };
+        }
+
+        private void CaptureNormalBounds()
+        {
+            if (WindowState == FormWindowState.Normal) { _normalBounds = Bounds; }
         }
 
         private void BuildLayout()
@@ -146,7 +166,7 @@ namespace StartupAndServices
             };
 
             var title = new Label { Text = titleText, Location = new Point(14, 10), Size = new Size(320, 22), Font = new Font("Segoe UI Semibold", 10.2f), ForeColor = TextMain };
-            var detail = new Label { Text = subText, Location = new Point(14, 36), Size = new Size(380, 24), Font = new Font("Segoe UI", 8.5f), ForeColor = TextMuted };
+            var detail = new Label { Text = subText, Location = new Point(14, 36), Size = new Size(420, 24), Font = new Font("Segoe UI", 8.5f), ForeColor = TextMuted };
             var badge = new Label { Anchor = AnchorStyles.Top | AnchorStyles.Right, Location = new Point(panel.Width - 224, 23), Size = new Size(92, 26), TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI Semibold", 8.5f), ForeColor = Color.White };
             var btn = new Button { Anchor = AnchorStyles.Top | AnchorStyles.Right, Location = new Point(panel.Width - 122, 20), Size = new Size(108, 32) };
             btn.Click += onClick;
@@ -160,8 +180,8 @@ namespace StartupAndServices
         {
             _servicesPanel.Visible = showServices;
             _startupPanel.Visible = !showServices;
-            StyleButton(_servicesTabBtn, showServices ? BlueCol : CardBg, showServices ? BlueCol : BorderCol);
-            StyleButton(_startupTabBtn, showServices ? CardBg : BlueCol, showServices ? BorderCol : BlueCol);
+            StyleButton(_servicesTabBtn, showServices ? BlueCol : CardBg, showServices ? BlueBorderCol : BorderCol);
+            StyleButton(_startupTabBtn, showServices ? CardBg : BlueCol, showServices ? BorderCol : BlueBorderCol);
         }
 
         private void RefreshAll(string statusMessage)
@@ -171,9 +191,9 @@ namespace StartupAndServices
                 _pcMgrState = ServiceHelper.GetPcManagerStatus();
                 _crossState = ServiceHelper.GetCrossDeviceStatus();
                 _powerState = ServiceHelper.GetPowerPlanStatus();
-                ApplyCardState(_pcMgrCard, _pcMgrState, _pcMgrState.IsActive, "Turn Off", "Turn On");
-                ApplyCardState(_crossDeviceCard, _crossState, _crossState.IsActive, "Turn Off", "Turn On");
-                ApplyCardState(_powerCard, _powerState, _powerState.IsEnabled, "Set High Perf", "Set Balanced");
+                ApplyCardState(_pcMgrCard, _pcMgrState, _pcMgrState.IsActive, "Turn Off", "Turn On", RedBtnCol, RedBtnBorderCol);
+                ApplyCardState(_crossDeviceCard, _crossState, _crossState.IsActive, "Turn Off", "Turn On", RedBtnCol, RedBtnBorderCol);
+                ApplyCardState(_powerCard, _powerState, _powerState.IsEnabled, "Set High Perf", "Set Balanced", AmberBtnCol, AmberBtnBorderCol);
 
                 List<StartupItem> items = StartupManager.LoadAll();
                 _startupPanel.SetItems(items);
@@ -186,13 +206,20 @@ namespace StartupAndServices
             }
         }
 
-        private void ApplyCardState(CardRow card, ToggleStatus st, bool isActive, string disableText, string enableText)
+        private void ApplyCardState(
+            CardRow card,
+            ToggleStatus st,
+            bool isActive,
+            string disableText,
+            string enableText,
+            Color activeBg,
+            Color activeBorder)
         {
             card.Badge.Text = st.Badge;
             card.Badge.BackColor = st.IsRunning ? GreenCol : (st.IsEnabled ? BlueCol : RedCol);
             card.Detail.Text = st.Detail;
             card.ActionButton.Text = isActive ? disableText : enableText;
-            StyleButton(card.ActionButton, isActive ? Color.FromArgb(62, 68, 82) : BlueCol, BorderCol);
+            StyleButton(card.ActionButton, isActive ? activeBg : BlueCol, isActive ? activeBorder : BlueBorderCol);
         }
 
         private void TogglePcManager()
@@ -237,9 +264,19 @@ namespace StartupAndServices
         {
             btn.FlatStyle = FlatStyle.Flat;
             btn.FlatAppearance.BorderColor = border;
+            btn.FlatAppearance.MouseOverBackColor = Lighten(bg, 22);
             btn.BackColor = bg;
             btn.ForeColor = TextMain;
             btn.Cursor = Cursors.Hand;
+        }
+
+        private static Color Lighten(Color c, int amount)
+        {
+            return Color.FromArgb(
+                c.A,
+                Math.Min(255, c.R + amount),
+                Math.Min(255, c.G + amount),
+                Math.Min(255, c.B + amount));
         }
 
         private void SetStatus(string text, bool isError)

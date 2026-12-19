@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
 namespace StartupAndServices
@@ -60,7 +61,8 @@ namespace StartupAndServices
                     object raw = key.GetValue(name);
                     string cmd = raw == null ? string.Empty : raw.ToString();
                     bool enabled = IsStartupApproved(root, approvedSubKey, name);
-                    items.Add(new StartupItem(name, cmd, source, label, "Registry", enabled, name));
+                    StartupMetadata meta = StartupInspector.Inspect(name, cmd, source, null, null, null);
+                    items.Add(new StartupItem(name, cmd, source, label, "Registry", enabled, name, meta));
                 }
             }
         }
@@ -82,7 +84,8 @@ namespace StartupAndServices
                     ? Path.GetFileNameWithoutExtension(fileName)
                     : fileName;
                 bool enabled = IsStartupApproved(approvedRoot, ApprovedFolderKey, fileName);
-                items.Add(new StartupItem(displayName, filePath, source, label, "Startup Folder", enabled, fileName));
+                StartupMetadata meta = StartupInspector.Inspect(displayName, filePath, source, null, null, null);
+                items.Add(new StartupItem(displayName, filePath, source, label, "Startup Folder", enabled, fileName, meta));
             }
         }
 
@@ -98,8 +101,23 @@ namespace StartupAndServices
                 string path = (string)task.Path;
                 bool enabled = (bool)task.Enabled;
                 string cmd = ExtractTaskCommand(task.Definition.Actions);
-                items.Add(new StartupItem(name, cmd, StartupSource.ScheduledTask, "Task Scheduler", "Scheduled Task", enabled, path));
+                string author = ReadTaskField(delegate { return (string)task.Definition.RegistrationInfo.Author; });
+                string desc = ReadTaskField(delegate { return (string)task.Definition.RegistrationInfo.Description; });
+                string userId = ReadTaskField(delegate { return (string)task.Definition.Principal.UserId; });
+                StartupMetadata meta = StartupInspector.Inspect(name, cmd, StartupSource.ScheduledTask, author, desc, userId);
+                items.Add(new StartupItem(name, cmd, StartupSource.ScheduledTask, "Task Scheduler", "Scheduled Task", enabled, path, meta));
             }
+        }
+
+        private static string ReadTaskField(Func<string> getter)
+        {
+            try
+            {
+                string value = getter();
+                return value == null ? string.Empty : value.Trim();
+            }
+            catch (COMException) { return string.Empty; }
+            catch (UnauthorizedAccessException) { return string.Empty; }
         }
 
         private static bool HasStartupTrigger(dynamic triggers)
