@@ -14,7 +14,7 @@ namespace StartupAndServices
 
     internal sealed class MainForm : Form
     {
-        private const string AppVersion = "0.3.1";
+        private const string AppVersion = "0.3.2";
         private static readonly Color BgDark = Color.FromArgb(24, 26, 32);
         private static readonly Color CardBg = Color.FromArgb(34, 38, 46);
         private static readonly Color BorderCol = Color.FromArgb(55, 62, 74);

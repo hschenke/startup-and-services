@@ -181,7 +181,7 @@ namespace StartupAndServices
             grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Risk", HeaderText = "Risk", Width = 68, ReadOnly = true });
             grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Source", HeaderText = "Source", Width = 104, ReadOnly = true });
             grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Command", HeaderText = "Command", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, MinimumWidth = 140, ReadOnly = true });
-            grid.Columns.Add(new DataGridViewButtonColumn { Name = "Action", HeaderText = "Action", Width = 76, FlatStyle = FlatStyle.Flat });
+            grid.Columns.Add(new DataGridViewButtonColumn { Name = "Action", HeaderText = "Action", Width = 76, FlatStyle = FlatStyle.Flat, SortMode = DataGridViewColumnSortMode.Automatic });
         }
 
         private void ApplyFilter()
@@ -276,14 +276,10 @@ namespace StartupAndServices
         private void HandleCellDoubleClick(object sender, DataGridViewCellEventArgs e)
         {
             if (e.RowIndex < 0) { return; }
-            string colName = _grid.Columns[e.ColumnIndex].Name;
-            if (colName == "Action") { return; }
-            if (colName == "Command")
+            if (_grid.Columns[e.ColumnIndex].Name == "Command")
             {
                 CopyCommand(_grid.Rows[e.RowIndex].Tag as StartupItem);
-                return;
             }
-            TriggerRowToggle(e.RowIndex);
         }
 
         private void HandleCellMouseDown(object sender, DataGridViewCellMouseEventArgs e)
