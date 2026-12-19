@@ -4,7 +4,7 @@ using System.IO;
 using System.ServiceProcess;
 using Microsoft.Win32;
 
-namespace ServiceToggle
+namespace StartupAndServices
 {
     internal static class SystemInterop
     {

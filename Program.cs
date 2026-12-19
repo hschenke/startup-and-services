@@ -2,7 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-namespace ServiceToggle
+namespace StartupAndServices
 {
     internal static class Program
     {

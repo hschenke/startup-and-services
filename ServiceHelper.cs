@@ -1,6 +1,6 @@
 using Microsoft.Win32;
 
-namespace ServiceToggle
+namespace StartupAndServices
 {
     internal sealed class ToggleStatus
     {

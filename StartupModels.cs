@@ -1,4 +1,4 @@
-namespace ServiceToggle
+namespace StartupAndServices
 {
     internal enum StartupSource
     {

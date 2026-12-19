@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using Microsoft.Win32;
 
-namespace ServiceToggle
+namespace StartupAndServices
 {
     internal static class StartupManager
     {
